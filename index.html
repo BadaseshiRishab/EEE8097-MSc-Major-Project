@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hand movement classification from sEMG</title>
+<meta name="claude:search" content="A project page comparing Random Forest, KNN, CNN, LSTM and stacked BiLSTM models that classify hand movements from surface EMG signals. Readers switch models to see confusion matrices, per-class errors, training curves and timing.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3f6f8;--fg:#14222e;--mut:#526575;--line:#c9d5de;--card:#fff;--hi:#0b6e99;--err:#b4235a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1c27;--fg:#e7eef3;--mut:#9db0bf;--line:#2c4151;--card:#162735;--hi:#4cc3ee;--err:#ff7aa8}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1c27;--fg:#e7eef3;--mut:#9db0bf;--line:#2c4151;--card:#162735;--hi:#4cc3ee;--err:#ff7aa8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Archivo,system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:32px 18px 64px}
+h1{font-weight:800;font-size:clamp(2rem,6vw,3.6rem);line-height:1.05;margin:0 0 12px;max-width:14em}
+h2{font-size:1.5rem;margin:56px 0 10px;border-top:2px solid var(--fg);padding-top:12px}
+h3{font-size:1rem;margin:24px 0 6px}
+p{max-width:68ch}.mut{color:var(--mut)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left}
+.bar{display:grid;grid-template-columns:130px 1fr 56px;gap:10px;align-items:center;margin:6px 0}
+.bar i{display:block;height:18px;background:var(--hi)}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+button{font:600 .9rem Archivo,system-ui,sans-serif;padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--hi)}
+#cm{display:grid;grid-template-columns:22px repeat(13,minmax(34px,1fr));gap:2px;min-width:540px;font-size:11px;text-align:center}
+#cm div{padding:7px 0}
+svg{width:100%;height:auto;display:block;fill:var(--mut);font-size:11px}
+pre{background:var(--card);padding:12px;overflow-x:auto;font-size:.8rem;border:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Reading hand movements from forearm muscle signals</h1>
+<p>Five classifiers compared on surface EMG recordings: 10 channels, 13 classes (rest plus 12 movements). Random Forest came out ahead with <b>86.7% test accuracy</b>.</p>
+<p class="mut">Project by Rishab A Badaseshi</p>
+<div id="acc"></div>
+
+<h2>Pipeline</h2>
+<p>One recording file (<code>S1_A1_E1.mat</code>, 101,014 samples) was standardised, reduced with PCA (95% variance, 10 channels to 7 components), balanced with SMOTE to 507,819 samples, then split 80/20. The test set has 101,564 samples.</p>
+
+<h2>Results by model</h2>
+<nav id="tabs" aria-label="Choose a model"></nav>
+<p id="sum" aria-live="polite"></p>
+<h3>Confusion matrix</h3>
+<p class="mut">Rows are the actual class, columns the predicted class. Darker means a larger share of that row.</p>
+<div class="scroll"><div id="cm"></div></div>
+<h3>False positives and false negatives per class</h3>
+<div class="scroll"><svg id="fpfn" viewBox="0 0 720 220" style="min-width:540px" role="img" aria-label="False positives and false negatives per class"></svg></div>
+<p class="mut">Blue: false positives. Pink: false negatives. Class 0 is rest.</p>
+<h3>Classification report</h3>
+<div class="scroll"><table id="rep"></table></div>
+
+<h2>Training curves</h2>
+<div id="curves"></div>
+
+<h2>Speed and size</h2>
+<div class="scroll"><table>
+<tr><th>Model</th><th>Time to predict the test set</th><th>Size</th></tr>
+<tr><td>KNN</td><td>2.81 s</td><td>5 neighbours</td></tr>
+<tr><td>CNN</td><td>5.67 s</td><td>14,469 parameters</td></tr>
+<tr><td>Random Forest</td><td>8.91 s</td><td>100 trees</td></tr>
+<tr><td>Stacked BiLSTM</td><td>21.50 s</td><td>134,285 parameters</td></tr>
+<tr><td>LSTM</td><td>not measured</td><td>not measured</td></tr>
+</table></div>
+
+<h2>What these numbers do and don’t show</h2>
+<p>SMOTE, scaling and PCA were applied before the train/test split, and neighbouring time samples were split at random. Test data therefore resembles training data closely, so accuracy on new recordings is likely to be lower.</p>
+<p>The results come from a single recording file. Each input is one time sample, so the CNN and LSTM models read the 7 PCA components as a sequence rather than reading signal over time. The model labelled “XLSTM” in the notebook is a two-layer bidirectional LSTM, not the published xLSTM architecture.</p>
+
+<h2>Code</h2>
+<details><summary>Preprocessing</summary><pre>data_scaled = StandardScaler().fit_transform(data)
+data_pca = PCA(n_components=0.95).fit_transform(data_scaled)
+data_balanced, labels_balanced = SMOTE(random_state=42).fit_resample(data_pca, labels)</pre></details>
+<details><summary>Models</summary><pre>RandomForestClassifier(random_state=42)
+KNeighborsClassifier()
+CNN:    Conv1D(64, 3) → MaxPooling1D(2) → Flatten → Dense(100) → Dense(13)     20 epochs, batch 128
+LSTM:   LSTM(100) → Dense(13)                                                  10 epochs, batch 32
+BiLSTM: BiLSTM(64) → Dropout(0.5) → BiLSTM(64) → Dropout(0.5) → Dense(13)      10 epochs, batch 128</pre></details>
+</main>
+<script>
+const M={
+"Random Forest":"3165 324 813 215 278 273 460 310 299 283 470 383 575;166 7238 154 3 23 0 15 19 58 5 27 29 21;120 85 7345 25 59 0 48 1 71 6 32 23 33;100 7 115 7179 83 10 131 5 11 16 49 8 75;178 32 115 100 6897 18 180 20 69 21 33 49 140;36 4 0 32 5 7600 12 31 5 17 2 4 23;299 22 201 125 101 37 6532 30 40 27 118 109 175;88 12 4 9 18 34 28 7388 35 20 5 17 122;211 75 75 15 71 9 45 46 7110 14 15 36 78;108 24 26 27 18 9 23 21 15 7343 31 81 85;289 26 107 46 19 0 184 6 18 44 6849 198 71;287 29 69 44 49 8 100 15 24 120 249 6727 141;288 22 47 54 111 7 188 67 45 40 82 127 6694",
+"KNN":"2386 395 843 258 403 336 511 363 420 332 532 445 624;200 7195 148 5 20 1 16 17 63 6 33 34 20;256 88 7255 26 53 0 40 1 60 9 22 16 22;141 10 109 7142 99 5 134 6 8 13 45 12 65;245 36 125 101 6859 23 163 34 59 23 30 37 117;24 2 0 18 6 7630 13 32 5 17 3 1 20;400 20 252 134 186 31 6367 21 36 26 115 104 124;89 19 6 14 26 28 38 7375 30 19 5 10 121;225 91 87 6 112 7 47 54 7047 15 19 31 59;106 25 32 37 31 13 37 30 23 7273 30 97 77;345 22 145 65 40 3 188 10 25 53 6734 173 54;376 36 74 45 70 10 111 26 38 129 288 6523 136;339 30 58 83 158 9 220 126 61 58 100 149 6381",
+"CNN":"732 324 836 283 209 575 870 374 456 393 1141 470 1185;489 5042 386 80 317 117 171 131 311 36 296 179 203;217 215 6473 104 128 0 278 8 171 1 75 77 101;69 57 149 5930 163 155 592 24 35 21 303 5 286;378 147 152 279 4947 269 533 91 143 51 185 114 563;25 15 0 90 41 6991 40 162 48 143 52 33 131;141 82 221 457 105 247 5059 141 98 53 443 217 552;82 28 2 20 14 269 103 6392 119 34 18 32 667;374 156 253 91 246 123 192 333 5531 60 80 76 285;170 100 15 59 23 40 107 57 47 5878 302 523 490;112 40 118 96 10 65 469 0 28 285 6229 268 137;197 59 106 56 16 90 297 62 39 1864 1587 2935 554;244 67 78 106 131 39 494 432 40 118 390 433 5200",
+"LSTM":"701 606 704 376 264 521 957 346 411 398 887 461 1216;217 6678 183 14 98 4 25 55 145 31 140 57 111;139 401 6544 101 81 0 305 4 153 3 56 31 30;86 24 135 6542 170 20 424 10 5 11 167 28 167;189 57 94 307 5695 40 592 47 157 50 78 63 483;24 4 0 59 75 7228 36 102 14 76 4 32 117;164 42 143 348 113 161 5769 31 51 49 267 188 490;78 47 0 33 26 227 124 6472 104 11 10 24 624;269 350 94 12 209 31 161 183 6142 24 25 47 253;102 68 10 68 32 31 69 42 54 6425 169 338 403;128 110 155 150 19 2 375 0 22 243 6002 460 191;166 120 77 64 64 42 289 31 35 900 959 4379 736;235 76 77 156 162 26 532 329 69 153 228 234 5495",
+"Stacked BiLSTM":"258 720 888 252 220 538 806 384 507 429 1020 684 1142;47 6639 247 29 51 4 49 63 233 23 127 140 106;46 411 6739 86 71 0 124 3 207 8 53 66 34;50 39 212 6041 148 81 655 38 24 8 225 41 227;100 217 186 298 5073 77 570 89 313 60 135 132 602;21 7 0 112 49 7062 33 148 19 124 23 46 127;91 77 255 294 142 214 5338 105 105 45 372 313 465;4 51 1 5 19 272 112 6423 120 50 17 45 661;75 437 139 26 158 127 173 269 5955 28 36 78 299;45 144 43 45 17 41 70 41 82 5518 209 1167 389;51 92 164 87 9 10 356 0 13 264 6153 569 89;59 185 124 65 29 48 229 21 41 989 1304 4270 498;77 102 96 91 154 10 526 433 91 218 322 568 5084"};
+const $=id=>document.getElementById(id),sum=a=>a.reduce((x,y)=>x+y,0),parsed={},acc={};
+for(const k in M){const m=M[k].split(';').map(r=>r.split(' ').map(Number));parsed[k]=m;acc[k]=sum(m.map((r,i)=>r[i]))/sum(m.map(sum))}
+$('acc').innerHTML=Object.keys(M).sort((a,b)=>acc[b]-acc[a]).map(k=>`<div class="bar"><span>${k}</span><span><i style="width:${acc[k]*100}%"></i></span><b>${(acc[k]*100).toFixed(1)}%</b></div>`).join('');
+function show(k){
+ const m=parsed[k],tp=m.map((r,i)=>r[i]),row=m.map(sum),col=m.map((_,j)=>sum(m.map(r=>r[j])));
+ [...$('tabs').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===k));
+ $('sum').textContent=`${k}: ${(acc[k]*100).toFixed(2)}% accuracy. Rest is recognised correctly ${(tp[0]/row[0]*100).toFixed(0)}% of the time.`;
+ $('cm').innerHTML=m.map((r,i)=>`<div>${i}</div>`+r.map((v,j)=>{const s=v/row[i];return `<div title="Actual ${i}, predicted ${j}: ${v}" style="background:rgb(11 110 153/${.05+.95*s});color:${s>.4?'#fff':'var(--fg)'}">${v}</div>`}).join('')).join('')+'<div></div>'+m.map((_,i)=>`<div>${i}</div>`).join('');
+ const fp=col.map((c,i)=>c-tp[i]),fn=row.map((c,i)=>c-tp[i]),max=Math.max(...fp,...fn);
+ $('fpfn').innerHTML=fp.map((v,i)=>{const x=10+i*54,b=(n,dx,c,l)=>`<rect x="${x+dx}" y="${200-n/max*180}" width="20" height="${n/max*180}" style="fill:var(${c})"><title>Class ${i} ${l}: ${n}</title></rect>`;return b(v,4,'--hi','false positives')+b(fn[i],25,'--err','false negatives')+`<text x="${x+24}" y="216" text-anchor="middle">${i}</text>`}).join('')+`<text x="10" y="12">max ${max}</text>`;
+ $('rep').innerHTML='<tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr>'+tp.map((t,i)=>`<tr><td>${i}</td><td>${(t/col[i]).toFixed(2)}</td><td>${(t/row[i]).toFixed(2)}</td><td>${(2*t/(row[i]+col[i])).toFixed(2)}</td><td>${row[i]}</td></tr>`).join('');
+}
+Object.keys(M).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>show(k);$('tabs').append(b)});
+show('Random Forest');
+const C=[
+["CNN accuracy, 20 epochs (epochs 8 and 9 not visible in the export)",[[.5434,.6103,.6251,.6325,.6374,.6416,.6452,null,null,.6526,.6546,.6560,.6585,.6606,.6610,.6625,.6638,.6650,.6658,.6666]]],
+["LSTM training accuracy, 10 epochs",[[.5888,.6635,.6823,.6950,.7043,.7119,.7182,.7232,.7273,.7309]]],
+["Stacked BiLSTM accuracy: training (blue) and validation (pink)",[[.4975,.5923,.6163,.6315,.6412,.6487,.6559,.6596,.6648,.6676],[.6023,.6364,.6512,.6662,.6690,.6783,.6841,.6898,.6932,.6947]]]];
+$('curves').innerHTML=C.map(([t,s])=>{const n=s[0].length,X=i=>40+i*660/(n-1),Y=v=>150-(v-.45)/.3*140;return `<h3>${t}</h3><svg viewBox="0 0 720 170" role="img" aria-label="${t}">`+[.5,.6,.7].map(v=>`<line x1="40" x2="700" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="4" y="${Y(v)+4}">${v*100}%</text>`).join('')+s.map((a,j)=>`<polyline fill="none" style="stroke:var(${j?'--err':'--hi'});stroke-width:3" points="${a.map((v,i)=>v===null?'':X(i)+','+Y(v)).join(' ')}"/>`).join('')+`<text x="40" y="166">epoch 1</text><text x="700" y="166" text-anchor="end">epoch ${n}</text></svg>`}).join('');
+</script>
+</body>
+</html>
