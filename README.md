@@ -1,6 +1,6 @@
 # EEE8097 MSc Major Project
 # ✋ Hand Movement Classification from sEMG Signals
-https://badaseshirishab.github.io/EEE8097/
+https://badaseshirishab.github.io/EEE8097-MSc-Major-Project/
 
 Comparing classical machine learning and deep learning models for recognising hand movements from surface electromyography (sEMG).
 
