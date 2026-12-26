@@ -18,7 +18,7 @@ This project classifies **13 classes** (rest plus 12 movements) from **10-channe
 |---|---|---|---|---|
 | 🥇 Random Forest | **86.7%** | 0.86 | 8.91 s | 100 trees |
 | 🥈 KNN | 84.8% | 0.84 | 2.81 s | k = 5 |
-| 🥉 LSTM | 72.9% | 0.71 | not measured | not measured |
+| 🥉 LSTM | 72.9% | 0.71 | 10.56 s | 42,113 params |
 | Stacked BiLSTM | 69.5% | 0.67 | 21.50 s | 134,285 params |
 | 1D CNN | 66.3% | 0.65 | 5.67 s | 14,469 params |
 
